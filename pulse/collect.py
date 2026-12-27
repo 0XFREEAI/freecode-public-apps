@@ -1,4 +1,4 @@
-"""Pulse public metadata collector. Python standard library only."""
+"""Pulse public metadata collector. Python standard library and Node.js."""
 import concurrent.futures as futures
 import datetime as dt
 import email.utils
@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import re
 import sys
+import os
+import subprocess
 import time
 import urllib.parse as url
 import urllib.request as http
@@ -97,7 +99,25 @@ def build(old):
         result.append(item)
     return dict(version=1,updated=now,sources=dict(sorted(status.items())),items=result)
 
-if __name__=='__main__':
-    out=Path(sys.argv[1])
-    snapshot=build(json.loads(out.read_text()) if out.exists() else {})
+def publish(out):
+    old=json.loads(out.read_text()) if out.exists() else {}
+    snapshot=build(old)
+    script="""import fs from 'node:fs'
+import {rankedSnapshot} from './rank.mjs'
+console.log(JSON.stringify(rankedSnapshot(JSON.parse(fs.readFileSync(0,'utf8')))))"""
+    rankings=json.loads(subprocess.run(
+        ['node','--input-type=module','-e',script], cwd=Path(__file__).resolve().parent,
+        input=json.dumps(snapshot), text=True, capture_output=True, check=True, timeout=40
+    ).stdout)
+    event=os.environ.get('GITHUB_EVENT_NAME','local')
+    attempt=int(os.environ.get('GITHUB_RUN_ATTEMPT','1'))
+    run=dict(id=os.environ.get('GITHUB_RUN_ID',''),event=event,attempt=attempt,
+             updated=snapshot['updated'],items=len(snapshot['items']),
+             topics=len(rankings['topics']),feeds=sum(bool(n) for n in snapshot['sources'].values()))
+    snapshot['rankings']=rankings
+    snapshot['runs']=[run]+old.get('runs',[])[:95]
+    print('Pulse',run)
     out.write_text(json.dumps(snapshot,ensure_ascii=False,separators=(',',':')))
+
+if __name__=='__main__':
+    publish(Path(sys.argv[1]))
