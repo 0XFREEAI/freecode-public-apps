@@ -3,9 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [pulse/collect.py]
+    paths: [pulse/collect.py, pulse/rank.mjs]
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    # Retry dropped ticks. At most one scheduled publication per UTC quarter hour.
+    - cron: '*/5 * * * *'
 permissions:
   contents: write
 concurrency:
@@ -32,9 +33,25 @@ jobs:
             test "$(git ls-files)" = latest.json
             test ! -L latest.json
           fi
+      - name: Check if this UTC quarter hour needs an update
+        id: freshness
+        run: |
+          python3 - <<'PY'
+          import json,os,time
+          from pathlib import Path
+          path=Path('out/latest.json')
+          last=json.loads(path.read_text())['updated'] if path.exists() else 0
+          now=int(time.time())
+          due=os.environ['GITHUB_EVENT_NAME']!='schedule' or last>now or now//900!=last//900
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('due='+str(due).lower(),file=f)
+          print('Ready to collect' if due else 'Already published this quarter hour')
+          PY
       - name: Collect public metadata
+        if: steps.freshness.outputs.due == 'true'
         run: python3 pulse/collect.py out/latest.json
       - name: Publish the snapshot
+        if: steps.freshness.outputs.due == 'true'
         working-directory: out
         env:
           GH_TOKEN: ${{ github.token }}
