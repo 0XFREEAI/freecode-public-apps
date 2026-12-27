@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
     paths: [pulse/collect.py, pulse/rank.mjs]
-  schedule:
-    # Retry dropped ticks. At most one scheduled publication per UTC quarter hour.
-    - cron: '*/5 * * * *'
 permissions:
   contents: write
 concurrency:
