@@ -1,0 +1,57 @@
+name: Pulse scheduled collection
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: pulse-feed
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: pulse
+      - name: Retrieve previous observations
+        run: |
+          git init -q -b pulse-feed out
+          cd out
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code origin refs/heads/pulse-feed; then
+            git fetch --depth=1 origin refs/heads/pulse-feed
+            git checkout -B pulse-feed FETCH_HEAD
+            test "$(git ls-files)" = latest.json
+            test ! -L latest.json
+          fi
+      - name: Check if this UTC quarter hour needs an update
+        id: freshness
+        run: |
+          python3 - <<'PY'
+          import json,os,time
+          from pathlib import Path
+          path=Path('out/latest.json')
+          last=json.loads(path.read_text())['updated'] if path.exists() else 0
+          now=int(time.time())
+          due=os.environ['GITHUB_EVENT_NAME']!='schedule' or last>now or now//900!=last//900
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('due='+str(due).lower(),file=f)
+          print('Ready to collect' if due else 'Already published this quarter hour')
+          PY
+      - name: Collect public metadata
+        if: steps.freshness.outputs.due == 'true'
+        run: python3 pulse/collect.py out/latest.json
+      - name: Publish the snapshot
+        if: steps.freshness.outputs.due == 'true'
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- latest.json
+          git commit -m "Update Pulse feed"
+          git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/pulse-feed
