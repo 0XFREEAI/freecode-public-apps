@@ -4,9 +4,13 @@
 
 ## How it works
 
-A first-time visitor opens an approved subdomain. FreeCode Apps fetches the matching directory entry from this repository, downloads the creator’s public package and checks its SHA-256 digest. The browser starts the Next.js app and initializes a local SQLite table with the published records. The app and published table are hosted on GitHub. FreeCode supplies the viewer and runtime.
+The browser verifies the approved package against its SHA-256 digest and runs Next.js and SQLite locally. GitHub hosts the app release. Public boards with sharing enabled read the latest confirmed records from the [public data repository](https://github.com/0XFREEAI/freecode-public-data). This works when all previous visitors are offline.
 
-Visitor edits stay in that browser profile. They do not change the published copy or sync to other visitors. Clearing site data removes local edits. A different release has a separate local disk. A saved private shortcut in the same profile takes priority over a public name. Use a fresh profile to see the public version in that case.
+**Public edits are visible to everyone.** Anyone can edit or delete records on the shared board. Earlier values can remain in Git history. Never enter passwords, personal details or sensitive information. Before the first edit in a session, the browser asks whether you want to publish changes. Wait for the GitHub version to advance before closing the browser.
+
+The FreeCode relay handles requests in memory and notifies other browsers after GitHub confirms writes. It needs internet access. If a record changes while you are editing it, refresh your view and retry. A failed or unconfirmed save is not a durable edit.
+
+Choose **My local copy** on a shared board to open the previous device-only version. Edits made there stay on that device. Earlier private records are never automatically published. Unshared releases continue to use a local copy of the published data. Saved private shortcuts take priority over public names in the same profile.
 
 ## Publish your own app
 
@@ -28,3 +32,9 @@ Names use 3–32 lowercase letters, digits or internal hyphens. System names are
 ## Review and updates
 
 Review the app code, records, ownership and integrity before merging. The checksum verifies that the bytes match the approved file. It cannot establish that an app is safe. Update an entry with a new commit and checksum for a new release. Removing an entry stops new lookups after caches expire. Existing downloads and Git history may remain accessible.
+
+## Enabling a shared board
+
+An owner must approve public editing. Create a matching table in the data repository using its documented format, then set `"shared": true` on the approved directory entry. The release digest must match exactly. Publish only records that everyone should see. Do not upload a local database. Use the browser's `/api/freecode` records API and refresh on the `freecode:change` window event.
+
+For a release upgrade, review the existing table, update the data release digest and directory together, and advance the table version. Keep deletion markers to prevent old records from returning.
