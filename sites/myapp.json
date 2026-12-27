@@ -1,4 +1,5 @@
 {
   "release": "https://raw.githubusercontent.com/0XFREEAI/freecode-public-apps/a1925240c31e9d79dde5345b84d77aa9a7fbd426/releases/field-notes.fcpublic.b64",
-  "sha256": "a084f34314e9da832c062ed4cebcd9c2ff9d4fb16cc561226fe786615c7075a5"
+  "sha256": "a084f34314e9da832c062ed4cebcd9c2ff9d4fb16cc561226fe786615c7075a5",
+  "shared": true
 }
